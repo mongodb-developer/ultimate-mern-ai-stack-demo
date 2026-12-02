@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "mongodb": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "mongodb-mcp-server@latest"],
+      "env": {
+        "MDB_MCP_CONFIG": "/Users/david.neal/Projects/demos/ultimate-ai-mern-stack/mongodb-mcp.json"
+      }
+    }
+  }
+}

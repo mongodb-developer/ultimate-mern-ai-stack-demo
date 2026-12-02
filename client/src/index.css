@@ -1,0 +1,628 @@
+/*
+  Conference Concierge: venue wayfinding.
+  Overpass (after US highway signage) for everything. The schedule is a navy
+  sign board where each day is a line and each time slot is a stop; booked
+  stops take their track's color, like lines on a transit map.
+*/
+
+:root {
+  --sign: #17233d; /* navy sign board */
+  --ink: #1a2130; /* text on light */
+  --muted: #556074; /* secondary text on light */
+  --paper: #eef1f4; /* page */
+  --surface: #ffffff;
+  --signal: #ffc72c; /* primary action, focus on navy, day names */
+  --on-sign: #f4f6fa;
+  --on-sign-muted: #a9b4c8;
+  --rule: #d5dbe3;
+
+  /* Track lines, tuned to read on the navy board. */
+  --track-ai: #b49cff;
+  --track-web: #5cc0ff;
+  --track-data: #45d19a;
+  --track-devops: #ff9d57;
+  --track-career: #ff79ae;
+
+  /* Type scale, ratio about 1.25 from a 17px base. */
+  --step--1: 0.875rem;
+  --step-0: 1.0625rem;
+  --step-1: 1.3125rem;
+  --step-2: 1.625rem;
+  --step-4: clamp(2.1rem, 1.4rem + 2.6vw, 3.25rem);
+
+  font-family: 'Overpass Variable', 'Overpass', system-ui, sans-serif;
+  font-size: 100%;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--paper);
+  -webkit-font-smoothing: antialiased;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-size: var(--step-0);
+}
+
+h1,
+h2,
+h3,
+p,
+ol,
+ul {
+  margin: 0;
+}
+
+ol,
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+button,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Layout: chat on the left, the schedule board as a full-height column on the right. */
+
+.app {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 420px);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    'mast board'
+    'chat board';
+  height: 100dvh;
+}
+
+.panels {
+  display: contents;
+}
+
+.masthead {
+  grid-area: mast;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.1rem clamp(1.25rem, 4vw, 3.5rem) 0;
+}
+
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-weight: 800;
+  font-size: var(--step-0);
+  letter-spacing: -0.01em;
+}
+
+.wordmark svg {
+  width: 1.6rem;
+  height: 1.6rem;
+  align-self: center;
+}
+
+.wordmark path,
+.wordmark circle {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.wordmark circle.filled {
+  fill: var(--ink);
+  stroke: none;
+}
+
+.dates {
+  color: var(--muted);
+  font-size: var(--step--1);
+  font-weight: 600;
+}
+
+.switcher {
+  display: none;
+}
+
+/* Chat */
+
+.chat {
+  grid-area: chat;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.chat-log {
+  flex: 1;
+  overflow-y: auto;
+  padding: 2rem clamp(1.25rem, 4vw, 3.5rem) 1rem;
+}
+
+.welcome {
+  max-width: 38rem;
+  padding-top: clamp(1rem, 8vh, 6rem);
+}
+
+.welcome h1 {
+  font-size: var(--step-4);
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  max-width: 14ch;
+  text-wrap: balance;
+}
+
+.welcome > p {
+  margin-top: 1.25rem;
+  max-width: 34rem;
+  color: var(--muted);
+  font-size: var(--step-0);
+}
+
+.examples {
+  margin-top: 2rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.examples button {
+  padding: 0.55rem 1rem 0.45rem;
+  border: 1.5px solid var(--rule);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: var(--step--1);
+  font-weight: 600;
+  text-align: left;
+}
+
+.examples button:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  max-width: 44rem;
+}
+
+.message-you {
+  align-self: flex-end;
+  max-width: min(32rem, 85%);
+  padding: 0.7rem 1.05rem 0.6rem;
+  border-radius: 16px 16px 4px 16px;
+  background: var(--sign);
+  color: var(--on-sign);
+}
+
+.message-concierge,
+.message-error,
+.message-waiting {
+  max-width: 68ch;
+}
+
+.message-error {
+  padding: 0.75rem 1rem;
+  border-left: 4px solid #b42318;
+  background: #fdecea;
+  color: #7a1a12;
+}
+
+.message-waiting {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.pulse {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  background: var(--signal);
+  box-shadow: 0 0 0 2px var(--ink);
+  animation: pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    transform: scale(0.6);
+  }
+}
+
+.reply {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  line-height: 1.55;
+}
+
+.reply strong {
+  font-weight: 750;
+}
+
+.reply ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.reply li {
+  position: relative;
+  padding-left: 1.4rem;
+}
+
+/* Bullets are small stops, echoing the schedule board. */
+.reply li::before {
+  content: '';
+  position: absolute;
+  left: 0.2rem;
+  top: 0.55em;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+}
+
+.reply li ul {
+  margin-top: 0.3rem;
+  gap: 0.15rem;
+  color: var(--muted);
+}
+
+.reply li li {
+  padding-left: 0;
+}
+
+.reply li li::before {
+  content: none;
+}
+
+.composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.6rem;
+  margin: 0 clamp(1.25rem, 4vw, 3.5rem) clamp(1rem, 3vh, 1.75rem);
+  max-width: 44rem;
+}
+
+.composer textarea {
+  flex: 1;
+  min-height: 3.1rem;
+  max-height: 9rem;
+  field-sizing: content;
+  resize: none;
+  padding: 0.8rem 1rem 0.7rem;
+  border: 2px solid var(--rule);
+  border-radius: 12px;
+  background: var(--surface);
+  line-height: 1.4;
+}
+
+.composer textarea::placeholder {
+  color: var(--muted);
+}
+
+.composer textarea:focus-visible {
+  outline: none;
+  border-color: var(--ink);
+}
+
+.composer button {
+  height: 3.1rem;
+  padding: 0.15rem 1.4rem 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--signal);
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.composer button:disabled {
+  background: var(--rule);
+  color: var(--muted);
+}
+
+/* Schedule board */
+
+.schedule {
+  grid-area: board;
+  overflow-y: auto;
+  padding: 1.6rem 1.75rem 2rem;
+  background: var(--sign);
+  color: var(--on-sign);
+}
+
+.schedule :focus-visible {
+  outline-color: var(--signal);
+}
+
+.schedule-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1.1rem;
+  border-bottom: 1px solid rgb(169 180 200 / 0.25);
+}
+
+.schedule-head h2 {
+  font-size: var(--step-1);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.schedule-count {
+  color: var(--on-sign-muted);
+  font-size: var(--step--1);
+  font-weight: 600;
+}
+
+.schedule-error {
+  margin-top: 1rem;
+  color: var(--signal);
+  font-size: var(--step--1);
+}
+
+.day {
+  margin-top: 1.6rem;
+}
+
+.day h3 {
+  color: var(--signal);
+  font-size: var(--step-0);
+  font-weight: 800;
+  margin-bottom: 0.6rem;
+}
+
+/*
+  Each stop: time | marker | details. The line runs through the marker column.
+  --marker-x is the center of the marker column.
+*/
+.line {
+  isolation: isolate;
+  --time-w: 3.1rem;
+  --marker-w: 1.25rem;
+  --gap: 0.7rem;
+  --marker-x: calc(var(--time-w) + var(--gap) + var(--marker-w) / 2);
+  position: relative;
+}
+
+/* Each stop draws the segment from its marker down to the next stop, so the line ends at the last one. */
+.stop:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: calc(var(--marker-x) - 1.5px);
+  top: 1.1rem;
+  height: 100%;
+  width: 3px;
+  background: rgb(169 180 200 / 0.35);
+}
+
+.stop {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--time-w) var(--marker-w) minmax(0, 1fr);
+  column-gap: var(--gap);
+  align-items: start;
+  padding: 0.45rem 0;
+}
+
+.stop time {
+  padding-top: 0.12rem;
+  color: var(--on-sign-muted);
+  font-size: var(--step--1);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.marker {
+  justify-self: center;
+  margin-top: 0.3rem;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: var(--sign);
+  border: 2px solid var(--on-sign-muted);
+}
+
+.stop-free .stop-body,
+.stop-break .stop-body {
+  padding-top: 0.12rem;
+  color: var(--on-sign-muted);
+  font-size: var(--step--1);
+}
+
+.stop-break .marker {
+  width: 0.9rem;
+  height: 3px;
+  margin-top: 0.62rem;
+  border: 0;
+  border-radius: 2px;
+  background: var(--on-sign-muted);
+}
+
+.stop-booked .marker {
+  margin-top: 0.12rem;
+  width: 1.15rem;
+  height: 1.15rem;
+  border: 0;
+  background: var(--track);
+  box-shadow: 0 0 0 4px var(--sign);
+}
+
+.stop-booked time {
+  color: var(--on-sign);
+  font-weight: 800;
+}
+
+.stop-title {
+  font-weight: 700;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+
+.stop-meta {
+  margin-top: 0.2rem;
+  color: var(--on-sign-muted);
+  font-size: var(--step--1);
+}
+
+.stop-track {
+  margin-top: 0.1rem;
+  color: var(--track);
+  font-size: var(--step--1);
+  font-weight: 700;
+}
+
+/* A stop the concierge just added draws a ring once, so you can see what changed. */
+.stop-booked.is-new .marker {
+  animation: arrive 1.2s ease-out 1;
+}
+
+@keyframes arrive {
+  0% {
+    transform: scale(0.3);
+    box-shadow: 0 0 0 4px var(--sign), 0 0 0 4px var(--track);
+  }
+  45% {
+    transform: scale(1.15);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 4px var(--sign), 0 0 0 16px transparent;
+  }
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.1rem;
+  margin-top: 2rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid rgb(169 180 200 / 0.25);
+  color: var(--on-sign-muted);
+  font-size: var(--step--1);
+  font-weight: 600;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.legend li::before {
+  content: '';
+  width: 1.1rem;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--track);
+}
+
+/* Narrow screens: one panel at a time, switched from the bar under the masthead. */
+
+@media (max-width: 860px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      'mast'
+      'switch'
+      'panel';
+  }
+
+  .switcher {
+    grid-area: switch;
+    display: flex;
+    gap: 0.4rem;
+    padding: 0.9rem clamp(1.25rem, 4vw, 3.5rem) 0.5rem;
+  }
+
+  .switcher button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.45rem 0.95rem 0.35rem;
+    border: 1.5px solid var(--rule);
+    border-radius: 999px;
+    background: transparent;
+    font-size: var(--step--1);
+    font-weight: 700;
+  }
+
+  .switcher button[aria-pressed='true'] {
+    border-color: var(--sign);
+    background: var(--sign);
+    color: var(--on-sign);
+  }
+
+  .badge {
+    min-width: 1.3rem;
+    padding: 0.1rem 0.35rem 0;
+    border-radius: 999px;
+    background: var(--signal);
+    color: var(--ink);
+    font-size: 0.75rem;
+    text-align: center;
+  }
+
+  .chat,
+  .schedule {
+    grid-area: panel;
+  }
+
+  .app[data-view='chat'] .schedule,
+  .app[data-view='schedule'] .chat {
+    display: none;
+  }
+
+  .masthead .dates {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
